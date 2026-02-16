@@ -8,6 +8,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { CameraMotionBlur } from "@remotion/motion-blur";
 import { z } from "zod";
 
 export const circleRowPanSchema = z.object({
@@ -21,14 +22,161 @@ export const circleRowPanSchema = z.object({
   springStiffness: z.number(),
   springMass: z.number(),
   springOvershootClamping: z.boolean(),
+  cameraTriggerPercentStart: z.number(),
   cameraTriggerPercent: z.number(),
+  cameraTriggerRampSeconds: z.number(),
+  cameraEasingIntensity: z.number(),
+  rowOffsetX: z.number(),
+  motionBlurEnabled: z.boolean(),
+  motionBlurShutterAngle: z.number(),
+  motionBlurSamples: z.number().min(1).max(10),
   sidePadding: z.number(),
   background: z.string(),
 });
 
 export type CircleRowPanProps = z.infer<typeof circleRowPanSchema>;
 
+type CircleFile = {
+  url: string;
+  normalized: string;
+  sortKey: string;
+};
+
+type CircleRowPanLayerProps = {
+  circleFiles: CircleFile[];
+} & Omit<
+  CircleRowPanProps,
+  "folder" | "motionBlurEnabled" | "motionBlurShutterAngle" | "motionBlurSamples" | "background"
+>;
+
 const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|avif|svg)$/i;
+
+const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
+  circleFiles,
+  imageSize,
+  overlap,
+  liftPx,
+  staggerFrames,
+  enterDurationFrames,
+  springDamping,
+  springStiffness,
+  springMass,
+  springOvershootClamping,
+  cameraTriggerPercentStart,
+  cameraTriggerPercent,
+  cameraTriggerRampSeconds,
+  cameraEasingIntensity,
+  rowOffsetX,
+  sidePadding,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+
+  const spacing = imageSize + overlap;
+  const rowWidth = imageSize + spacing * Math.max(0, circleFiles.length - 1);
+  const maxPan = Math.max(0, rowWidth + sidePadding * 2 - width);
+  const revealEndFrame = (circleFiles.length - 1) * staggerFrames + enterDurationFrames;
+
+  const linearProgress = interpolate(frame, [0, revealEndFrame], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const easedProgress = interpolate(frame, [0, revealEndFrame], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.inOut(Easing.cubic),
+  });
+
+  const normalizedEaseIntensity = Math.min(Math.max(cameraEasingIntensity, 0), 1);
+  const followProgress =
+    linearProgress + (easedProgress - linearProgress) * normalizedEaseIntensity;
+  const cameraX = maxPan * followProgress;
+
+  const triggerRampFrames = Math.max(1, cameraTriggerRampSeconds * fps);
+  const animatedCameraTriggerPercent = interpolate(
+    frame,
+    [0, triggerRampFrames],
+    [cameraTriggerPercentStart, cameraTriggerPercent],
+    {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+      easing: Easing.inOut(Easing.cubic),
+    },
+  );
+
+  return (
+    <AbsoluteFill
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        transform: `translateX(${-cameraX + rowOffsetX}px)`,
+        paddingLeft: sidePadding,
+        paddingRight: sidePadding,
+      }}
+    >
+      {circleFiles.map((file, index) => {
+        const circleCenterX = sidePadding + rowOffsetX + spacing * index + imageSize / 2;
+        const triggerX = width * (1 - animatedCameraTriggerPercent);
+        const triggerCameraX = circleCenterX - triggerX;
+        const thresholdProgress =
+          maxPan > 0 ? Math.min(Math.max(triggerCameraX / maxPan, 0), 1) : 0;
+        const cameraProgress = maxPan > 0 ? cameraX / maxPan : followProgress;
+        const cameraAlignedFrame = (cameraProgress - thresholdProgress) * revealEndFrame;
+        const localFrame = maxPan > 0 ? cameraAlignedFrame : frame - index * staggerFrames;
+
+        const progress = spring({
+          frame: localFrame,
+          fps,
+          durationInFrames: enterDurationFrames,
+          config: {
+            damping: springDamping,
+            stiffness: springStiffness,
+            mass: springMass,
+            overshootClamping: springOvershootClamping,
+          },
+        });
+
+        const y = interpolate(progress, [0, 1], [liftPx, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "extend",
+        });
+        const opacity = interpolate(localFrame, [0, enterDurationFrames * 0.8], [0, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+          easing: Easing.out(Easing.cubic),
+        });
+        const scale = interpolate(progress, [0, 0.85, 1], [0.93, 1.02, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "extend",
+        });
+
+        return (
+          <AbsoluteFill
+            key={file.url}
+            style={{
+              width: imageSize,
+              height: imageSize,
+              top: (height - imageSize) / 2,
+              left: sidePadding + spacing * index,
+              opacity,
+              transform: `translateY(${y}px) scale(${scale})`,
+            }}
+          >
+            <Img
+              src={file.url}
+              style={{
+                width: imageSize,
+                height: imageSize,
+                objectFit: "cover",
+              }}
+            />
+          </AbsoluteFill>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
 
 export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   folder,
@@ -41,13 +189,17 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   springStiffness,
   springMass,
   springOvershootClamping,
+  cameraTriggerPercentStart,
   cameraTriggerPercent,
+  cameraTriggerRampSeconds,
+  cameraEasingIntensity,
+  rowOffsetX,
+  motionBlurEnabled,
+  motionBlurShutterAngle,
+  motionBlurSamples,
   sidePadding,
   background,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
-
   const normalizedFolder = folder.replace(/^\/+|\/+$/g, "");
   const folderLower = normalizedFolder.toLowerCase();
 
@@ -91,16 +243,26 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
     );
   }
 
-  const spacing = imageSize + overlap;
-  const rowWidth = imageSize + spacing * Math.max(0, circleFiles.length - 1);
-  const maxPan = Math.max(0, rowWidth + sidePadding * 2 - width);
-  const revealEndFrame = (circleFiles.length - 1) * staggerFrames + enterDurationFrames;
-  const followProgress = interpolate(frame, [0, revealEndFrame], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.inOut(Easing.cubic),
-  });
-  const cameraX = maxPan * followProgress;
+  const layer = (
+    <CircleRowPanLayer
+      circleFiles={circleFiles}
+      imageSize={imageSize}
+      overlap={overlap}
+      liftPx={liftPx}
+      staggerFrames={staggerFrames}
+      enterDurationFrames={enterDurationFrames}
+      springDamping={springDamping}
+      springStiffness={springStiffness}
+      springMass={springMass}
+      springOvershootClamping={springOvershootClamping}
+      cameraTriggerPercentStart={cameraTriggerPercentStart}
+      cameraTriggerPercent={cameraTriggerPercent}
+      cameraTriggerRampSeconds={cameraTriggerRampSeconds}
+      cameraEasingIntensity={cameraEasingIntensity}
+      rowOffsetX={rowOffsetX}
+      sidePadding={sidePadding}
+    />
+  );
 
   return (
     <AbsoluteFill
@@ -110,77 +272,14 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
         overflow: "hidden",
       }}
     >
-      <AbsoluteFill
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "flex-start",
-          transform: `translateX(${-cameraX}px)`,
-          paddingLeft: sidePadding,
-          paddingRight: sidePadding,
-        }}
-      >
-        {circleFiles.map((file, index) => {
-          const circleCenterX = sidePadding + spacing * index + imageSize / 2;
-          const triggerX = width * (1 - cameraTriggerPercent);
-          const triggerCameraX = circleCenterX - triggerX;
-          const thresholdProgress =
-            maxPan > 0 ? Math.min(Math.max(triggerCameraX / maxPan, 0), 1) : 0;
-          const cameraProgress = maxPan > 0 ? cameraX / maxPan : followProgress;
-          const cameraAlignedFrame = (cameraProgress - thresholdProgress) * revealEndFrame;
-          const localFrame =
-            maxPan > 0 ? cameraAlignedFrame : frame - index * staggerFrames;
-
-          const progress = spring({
-            frame: localFrame,
-            fps,
-            durationInFrames: enterDurationFrames,
-            config: {
-              damping: springDamping,
-              stiffness: springStiffness,
-              mass: springMass,
-              overshootClamping: springOvershootClamping,
-            },
-          });
-
-          const y = interpolate(progress, [0, 1], [liftPx, 0], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "extend",
-          });
-          const opacity = interpolate(localFrame, [0, enterDurationFrames * 0.8], [0, 1], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-            easing: Easing.out(Easing.cubic),
-          });
-          const scale = interpolate(progress, [0, 0.85, 1], [0.93, 1.02, 1], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "extend",
-          });
-
-          return (
-            <AbsoluteFill
-              key={file.url}
-              style={{
-                width: imageSize,
-                height: imageSize,
-                top: (height - imageSize) / 2,
-                left: sidePadding + spacing * index,
-                opacity,
-                transform: `translateY(${y}px) scale(${scale})`,
-              }}
-            >
-              <Img
-                src={file.url}
-                style={{
-                  width: imageSize,
-                  height: imageSize,
-                  objectFit: "cover",
-                }}
-              />
-            </AbsoluteFill>
-          );
-        })}
-      </AbsoluteFill>
+      {motionBlurEnabled ?
+        <CameraMotionBlur
+          shutterAngle={Math.min(360, Math.max(0, motionBlurShutterAngle))}
+          samples={Math.max(1, Math.min(10, Math.round(motionBlurSamples)))}
+        >
+          {layer}
+        </CameraMotionBlur>
+      : layer}
     </AbsoluteFill>
   );
 };

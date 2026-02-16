@@ -1,9 +1,6 @@
 import "./index.css";
 import { Composition } from "remotion";
-import {
-  CircleRowPan,
-  circleRowPanSchema,
-} from "./CircleRowPan";
+import { CircleRowPan, circleRowPanSchema } from "./CircleRowPan";
 import { MyComposition, type MyCompositionProps } from "./Composition";
 
 export const RemotionRoot: React.FC = () => {
@@ -23,7 +20,6 @@ export const RemotionRoot: React.FC = () => {
           } satisfies MyCompositionProps
         }
       />
-
       <Composition
         id="CircleRowPan"
         component={CircleRowPan}
@@ -32,24 +28,28 @@ export const RemotionRoot: React.FC = () => {
         width={1920}
         height={1080}
         schema={circleRowPanSchema}
-        defaultProps={
-          {
-            folder: "Circles",
-            imageSize: 420,
-            overlap: -120,
-            liftPx: 140,
-            staggerFrames: 10,
-            enterDurationFrames: 26,
-            springDamping: 10,
-            springStiffness: 120,
-            springMass: 1,
-            springOvershootClamping: false,
-            cameraTriggerPercent: 0.1,
-            sidePadding: 320,
-            background:
-              "radial-gradient(circle at 20% 20%, #1a1f33 0%, #0b1020 52%, #04060c 100%)",
-          }
-        }
+        defaultProps={{
+          folder: "Circles",
+          imageSize: 420,
+          overlap: -120,
+          liftPx: 140,
+          staggerFrames: 10,
+          enterDurationFrames: 60,
+          springDamping: 10,
+          springStiffness: 70,
+          springMass: 2,
+          springOvershootClamping: false,
+          cameraTriggerPercentStart: 1,
+          cameraTriggerPercent: 0.1,
+          cameraTriggerRampSeconds: 6,
+          cameraEasingIntensity: 1,
+          rowOffsetX: 1063,
+          motionBlurEnabled: true,
+          motionBlurShutterAngle: 179,
+          motionBlurSamples: 9,
+          sidePadding: 320,
+          background: "#ffffff ",
+        }}
       />
     </>
   );

@@ -8,6 +8,7 @@
   "private": true,
   "dependencies": {
     "@remotion/cli": "4.0.422",
+    "@remotion/motion-blur": "4.0.422",
     "@remotion/tailwind-v4": "4.0.422",
     "@remotion/zod-types": "4.0.422",
     "react": "19.2.3",

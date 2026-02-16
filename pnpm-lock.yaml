@@ -11,6 +11,9 @@ importers:
       '@remotion/cli':
         specifier: 4.0.422
         version: 4.0.422(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      '@remotion/motion-blur':
+        specifier: 4.0.422
+        version: 4.0.422(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@remotion/tailwind-v4':
         specifier: 4.0.422
         version: 4.0.422(@remotion/bundler@4.0.422(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(typescript@5.9.3)(webpack@5.105.0)
@@ -624,6 +627,12 @@ packages:
 
   '@remotion/media-utils@4.0.422':
     resolution: {integrity: sha512-uIDbk/XPFx0SoSMddxNW97+X84R3QhSC6+AkFH3F4Vldr16dEVc/zfDCXRIMYznM3LBuz1ziFaJBsaHQylQ3Jw==}
+    peerDependencies:
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
+
+  '@remotion/motion-blur@4.0.422':
+    resolution: {integrity: sha512-b7jHZEpcXt29jtVWIw6YN604BErB7cMWNkvfna96TnkmVg3zX5TzU3D1vDuhyYQxSCiKpozaZX6uECf8C78V9A==}
     peerDependencies:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
@@ -2565,6 +2574,12 @@ snapshots:
       '@remotion/media-parser': 4.0.422
       '@remotion/webcodecs': 4.0.422
       mediabunny: 1.29.0
+      react: 19.2.3
+      react-dom: 19.2.3(react@19.2.3)
+      remotion: 4.0.422(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+
+  '@remotion/motion-blur@4.0.422(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+    dependencies:
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
       remotion: 4.0.422(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
