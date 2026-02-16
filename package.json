@@ -2,6 +2,7 @@
   "name": "remotion",
   "version": "1.0.0",
   "description": "My Remotion video",
+  "packageManager": "pnpm@10.17.0",
   "repository": {},
   "license": "UNLICENSED",
   "private": true,
