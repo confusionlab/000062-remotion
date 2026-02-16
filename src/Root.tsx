@@ -44,6 +44,7 @@ export const RemotionRoot: React.FC = () => {
             springStiffness: 120,
             springMass: 1,
             springOvershootClamping: false,
+            cameraTriggerPercent: 0.1,
             sidePadding: 320,
             background:
               "radial-gradient(circle at 20% 20%, #1a1f33 0%, #0b1020 52%, #04060c 100%)",

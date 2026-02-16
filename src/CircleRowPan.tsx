@@ -21,6 +21,7 @@ export const circleRowPanSchema = z.object({
   springStiffness: z.number(),
   springMass: z.number(),
   springOvershootClamping: z.boolean(),
+  cameraTriggerPercent: z.number(),
   sidePadding: z.number(),
   background: z.string(),
 });
@@ -40,6 +41,7 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   springStiffness,
   springMass,
   springOvershootClamping,
+  cameraTriggerPercent,
   sidePadding,
   background,
 }) => {
@@ -119,7 +121,16 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
         }}
       >
         {circleFiles.map((file, index) => {
-          const localFrame = frame - index * staggerFrames;
+          const circleCenterX = sidePadding + spacing * index + imageSize / 2;
+          const triggerX = width * (1 - cameraTriggerPercent);
+          const triggerCameraX = circleCenterX - triggerX;
+          const thresholdProgress =
+            maxPan > 0 ? Math.min(Math.max(triggerCameraX / maxPan, 0), 1) : 0;
+          const cameraProgress = maxPan > 0 ? cameraX / maxPan : followProgress;
+          const cameraAlignedFrame = (cameraProgress - thresholdProgress) * revealEndFrame;
+          const localFrame =
+            maxPan > 0 ? cameraAlignedFrame : frame - index * staggerFrames;
+
           const progress = spring({
             frame: localFrame,
             fps,
