@@ -8,24 +8,26 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { z } from "zod";
 
-export type CircleRowPanProps = {
-  folder: string;
-  imageSize: number;
-  overlap: number;
-  liftPx: number;
-  staggerFrames: number;
-  enterDurationFrames: number;
-  springDamping: number;
-  springStiffness: number;
-  sidePadding: number;
-  background: string;
-};
+export const circleRowPanSchema = z.object({
+  folder: z.string(),
+  imageSize: z.number(),
+  overlap: z.number(),
+  liftPx: z.number(),
+  staggerFrames: z.number(),
+  enterDurationFrames: z.number(),
+  springDamping: z.number(),
+  springStiffness: z.number(),
+  springMass: z.number(),
+  springOvershootClamping: z.boolean(),
+  sidePadding: z.number(),
+  background: z.string(),
+});
+
+export type CircleRowPanProps = z.infer<typeof circleRowPanSchema>;
 
 const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|avif|svg)$/i;
-
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, min), max);
 
 export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   folder,
@@ -36,6 +38,8 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   enterDurationFrames,
   springDamping,
   springStiffness,
+  springMass,
+  springOvershootClamping,
   sidePadding,
   background,
 }) => {
@@ -123,13 +127,14 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
             config: {
               damping: springDamping,
               stiffness: springStiffness,
-              mass: 1,
+              mass: springMass,
+              overshootClamping: springOvershootClamping,
             },
           });
 
           const y = interpolate(progress, [0, 1], [liftPx, 0], {
             extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
+            extrapolateRight: "extend",
           });
           const opacity = interpolate(localFrame, [0, enterDurationFrames * 0.8], [0, 1], {
             extrapolateLeft: "clamp",
@@ -138,7 +143,7 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
           });
           const scale = interpolate(progress, [0, 0.85, 1], [0.93, 1.02, 1], {
             extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
+            extrapolateRight: "extend",
           });
 
           return (
@@ -150,7 +155,7 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
                 top: (height - imageSize) / 2,
                 left: sidePadding + spacing * index,
                 opacity,
-                transform: `translateY(${y}px) scale(${clamp(scale, 0, 1.05)})`,
+                transform: `translateY(${y}px) scale(${scale})`,
               }}
             >
               <Img

@@ -1,6 +1,9 @@
 import "./index.css";
 import { Composition } from "remotion";
-import { CircleRowPan, type CircleRowPanProps } from "./CircleRowPan";
+import {
+  CircleRowPan,
+  circleRowPanSchema,
+} from "./CircleRowPan";
 import { MyComposition, type MyCompositionProps } from "./Composition";
 
 export const RemotionRoot: React.FC = () => {
@@ -28,6 +31,7 @@ export const RemotionRoot: React.FC = () => {
         fps={30}
         width={1920}
         height={1080}
+        schema={circleRowPanSchema}
         defaultProps={
           {
             folder: "Circles",
@@ -36,12 +40,14 @@ export const RemotionRoot: React.FC = () => {
             liftPx: 140,
             staggerFrames: 10,
             enterDurationFrames: 26,
-            springDamping: 16,
+            springDamping: 10,
             springStiffness: 120,
+            springMass: 1,
+            springOvershootClamping: false,
             sidePadding: 320,
             background:
               "radial-gradient(circle at 20% 20%, #1a1f33 0%, #0b1020 52%, #04060c 100%)",
-          } satisfies CircleRowPanProps
+          }
         }
       />
     </>
