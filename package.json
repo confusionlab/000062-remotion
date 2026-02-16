@@ -23,6 +23,7 @@
   },
   "scripts": {
     "dev": "remotion studio",
+    "render": "remotion render MyComp out/my-comp.mp4",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc"
