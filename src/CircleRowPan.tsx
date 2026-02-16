@@ -25,6 +25,10 @@ export const circleRowPanSchema = z.object({
   cameraTriggerPercentStart: z.number(),
   cameraTriggerPercent: z.number(),
   cameraTriggerRampSeconds: z.number(),
+  endingCameraTriggerPercentStart: z.number(),
+  endingCameraTriggerPercent: z.number(),
+  endingCameraTriggerRampSeconds: z.number(),
+  showTriggerDebug: z.boolean(),
   cameraEasingIntensity: z.number(),
   rowOffsetX: z.number(),
   motionBlurEnabled: z.boolean(),
@@ -65,16 +69,21 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
   cameraTriggerPercentStart,
   cameraTriggerPercent,
   cameraTriggerRampSeconds,
+  endingCameraTriggerPercentStart,
+  endingCameraTriggerPercent,
+  endingCameraTriggerRampSeconds,
+  showTriggerDebug,
   cameraEasingIntensity,
   rowOffsetX,
   sidePadding,
 }) => {
   const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
+  const { fps, width, height, durationInFrames } = useVideoConfig();
 
   const spacing = imageSize + overlap;
   const rowWidth = imageSize + spacing * Math.max(0, circleFiles.length - 1);
-  const maxPan = Math.max(0, rowWidth + sidePadding * 2 - width);
+  const basePan = Math.max(0, rowWidth + sidePadding * 2 - width);
+  const maxPan = Math.max(0, basePan + rowOffsetX);
   const revealEndFrame = (circleFiles.length - 1) * staggerFrames + enterDurationFrames;
 
   const linearProgress = interpolate(frame, [0, revealEndFrame], [0, 1], {
@@ -93,7 +102,7 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
   const cameraX = maxPan * followProgress;
 
   const triggerRampFrames = Math.max(1, cameraTriggerRampSeconds * fps);
-  const animatedCameraTriggerPercent = interpolate(
+  const preRevealCameraTriggerPercent = interpolate(
     frame,
     [0, triggerRampFrames],
     [cameraTriggerPercentStart, cameraTriggerPercent],
@@ -103,21 +112,36 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
       easing: Easing.inOut(Easing.cubic),
     },
   );
+  const endingRampFrames = Math.max(1, endingCameraTriggerRampSeconds * fps);
+  const endingRampStartFrame = Math.max(0, durationInFrames - endingRampFrames);
+  const postRevealCameraTriggerPercent = interpolate(
+    frame,
+    [endingRampStartFrame, durationInFrames],
+    [endingCameraTriggerPercentStart, endingCameraTriggerPercent],
+    {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+      easing: Easing.inOut(Easing.cubic),
+    },
+  );
+  const animatedCameraTriggerPercent =
+    frame < endingRampStartFrame ? preRevealCameraTriggerPercent : postRevealCameraTriggerPercent;
+  const triggerX = width * (1 - animatedCameraTriggerPercent);
 
   return (
-    <AbsoluteFill
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "flex-start",
-        transform: `translateX(${-cameraX + rowOffsetX}px)`,
-        paddingLeft: sidePadding,
-        paddingRight: sidePadding,
-      }}
-    >
-      {circleFiles.map((file, index) => {
-        const circleCenterX = sidePadding + rowOffsetX + spacing * index + imageSize / 2;
-        const triggerX = width * (1 - animatedCameraTriggerPercent);
+    <>
+      <AbsoluteFill
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "flex-start",
+          transform: `translateX(${-cameraX + rowOffsetX}px)`,
+          paddingLeft: sidePadding,
+          paddingRight: sidePadding,
+        }}
+      >
+        {circleFiles.map((file, index) => {
+          const circleCenterX = sidePadding + rowOffsetX + spacing * index + imageSize / 2;
         const triggerCameraX = circleCenterX - triggerX;
         const thresholdProgress =
           maxPan > 0 ? Math.min(Math.max(triggerCameraX / maxPan, 0), 1) : 0;
@@ -173,8 +197,21 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
             />
           </AbsoluteFill>
         );
-      })}
-    </AbsoluteFill>
+        })}
+      </AbsoluteFill>
+      {showTriggerDebug ?
+        <AbsoluteFill style={{ pointerEvents: "none" }}>
+          <AbsoluteFill
+            style={{
+              left: triggerX,
+              width: 2,
+              backgroundColor: "#ff0033",
+              opacity: 0.9,
+            }}
+          />
+        </AbsoluteFill>
+      : null}
+    </>
   );
 };
 
@@ -192,6 +229,10 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   cameraTriggerPercentStart,
   cameraTriggerPercent,
   cameraTriggerRampSeconds,
+  endingCameraTriggerPercentStart,
+  endingCameraTriggerPercent,
+  endingCameraTriggerRampSeconds,
+  showTriggerDebug,
   cameraEasingIntensity,
   rowOffsetX,
   motionBlurEnabled,
@@ -258,6 +299,10 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
       cameraTriggerPercentStart={cameraTriggerPercentStart}
       cameraTriggerPercent={cameraTriggerPercent}
       cameraTriggerRampSeconds={cameraTriggerRampSeconds}
+      endingCameraTriggerPercentStart={endingCameraTriggerPercentStart}
+      endingCameraTriggerPercent={endingCameraTriggerPercent}
+      endingCameraTriggerRampSeconds={endingCameraTriggerRampSeconds}
+      showTriggerDebug={showTriggerDebug}
       cameraEasingIntensity={cameraEasingIntensity}
       rowOffsetX={rowOffsetX}
       sidePadding={sidePadding}
