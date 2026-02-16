@@ -30,6 +30,8 @@ export const RemotionRoot: React.FC = () => {
         schema={circleRowPanSchema}
         defaultProps={{
           folder: "Circles",
+          backgroundFolder: "background",
+          backgroundImage: "__none__",
           imageSize: 420,
           overlap: -120,
           liftPx: 140,

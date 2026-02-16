@@ -11,8 +11,62 @@ import {
 import { CameraMotionBlur } from "@remotion/motion-blur";
 import { z } from "zod";
 
+const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|avif|svg)$/i;
+const BACKGROUND_NONE = "__none__";
+const DEFAULT_BACKGROUND_FOLDER = "background";
+
+type CircleFile = {
+  url: string;
+  normalized: string;
+  sortKey: string;
+};
+
+const normalizeStaticPath = (src: string) =>
+  decodeURIComponent(src)
+    .split(/[?#]/)[0]
+    .replace(/^\/+/, "")
+    .replace(/^public\//i, "");
+
+const getImageFilesInFolder = (folder: string): CircleFile[] => {
+  const normalizedFolder = folder.replace(/^\/+|\/+$/g, "");
+  const folderLower = normalizedFolder.toLowerCase();
+
+  return getStaticFiles()
+    .map((file) => {
+      const normalized = normalizeStaticPath(file.src);
+      const sortKey = normalized.split("/").pop() ?? normalized;
+      return { url: file.src, normalized, sortKey };
+    })
+    .filter((file) => {
+      const lower = file.normalized.toLowerCase();
+      const inFolder =
+        lower.startsWith(`${folderLower}/`) ||
+        lower.startsWith(`public/${folderLower}/`) ||
+        lower.includes(`/${folderLower}/`);
+      return inFolder && IMAGE_EXT_REGEX.test(lower);
+    })
+    .sort((a, b) =>
+      a.sortKey.localeCompare(b.sortKey, undefined, { numeric: true, sensitivity: "base" }),
+    );
+};
+
+const getBackgroundImageOptions = (): [string, ...string[]] => {
+  try {
+    const options = Array.from(
+      new Set(getImageFilesInFolder(DEFAULT_BACKGROUND_FOLDER).map((file) => file.sortKey)),
+    );
+    return [BACKGROUND_NONE, ...options];
+  } catch {
+    return [BACKGROUND_NONE];
+  }
+};
+
+const backgroundImageOptions = getBackgroundImageOptions();
+
 export const circleRowPanSchema = z.object({
   folder: z.string(),
+  backgroundFolder: z.string(),
+  backgroundImage: z.enum(backgroundImageOptions),
   imageSize: z.number(),
   overlap: z.number(),
   liftPx: z.number(),
@@ -40,20 +94,18 @@ export const circleRowPanSchema = z.object({
 
 export type CircleRowPanProps = z.infer<typeof circleRowPanSchema>;
 
-type CircleFile = {
-  url: string;
-  normalized: string;
-  sortKey: string;
-};
-
 type CircleRowPanLayerProps = {
   circleFiles: CircleFile[];
 } & Omit<
   CircleRowPanProps,
-  "folder" | "motionBlurEnabled" | "motionBlurShutterAngle" | "motionBlurSamples" | "background"
+  | "folder"
+  | "backgroundFolder"
+  | "backgroundImage"
+  | "motionBlurEnabled"
+  | "motionBlurShutterAngle"
+  | "motionBlurSamples"
+  | "background"
 >;
-
-const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|avif|svg)$/i;
 
 const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
   circleFiles,
@@ -217,6 +269,8 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
 
 export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   folder,
+  backgroundFolder,
+  backgroundImage,
   imageSize,
   overlap,
   liftPx,
@@ -241,29 +295,13 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   sidePadding,
   background,
 }) => {
+  const circleFiles = getImageFilesInFolder(folder);
+  const backgroundFiles = getImageFilesInFolder(backgroundFolder);
+  const selectedBackgroundFile =
+    backgroundImage === BACKGROUND_NONE ?
+      null
+    : backgroundFiles.find((file) => file.sortKey === backgroundImage) ?? null;
   const normalizedFolder = folder.replace(/^\/+|\/+$/g, "");
-  const folderLower = normalizedFolder.toLowerCase();
-
-  const circleFiles = getStaticFiles()
-    .map((file) => {
-      const normalized = decodeURIComponent(file.src)
-        .split(/[?#]/)[0]
-        .replace(/^\/+/, "")
-        .replace(/^public\//i, "");
-      const sortKey = normalized.split("/").pop() ?? normalized;
-      return { url: file.src, normalized, sortKey };
-    })
-    .filter((file) => {
-      const lower = file.normalized.toLowerCase();
-      const inFolder =
-        lower.startsWith(`${folderLower}/`) ||
-        lower.startsWith(`public/${folderLower}/`) ||
-        lower.includes(`/${folderLower}/`);
-      return inFolder && IMAGE_EXT_REGEX.test(lower);
-    })
-    .sort((a, b) =>
-      a.sortKey.localeCompare(b.sortKey, undefined, { numeric: true, sensitivity: "base" }),
-    );
 
   if (circleFiles.length === 0) {
     return (
@@ -317,6 +355,18 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
         overflow: "hidden",
       }}
     >
+      {selectedBackgroundFile ?
+        <AbsoluteFill>
+          <Img
+            src={selectedBackgroundFile.url}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+            }}
+          />
+        </AbsoluteFill>
+      : null}
       {motionBlurEnabled ?
         <CameraMotionBlur
           shutterAngle={Math.min(360, Math.max(0, motionBlurShutterAngle))}
