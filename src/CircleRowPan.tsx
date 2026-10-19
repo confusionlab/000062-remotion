@@ -2,7 +2,6 @@ import {
   AbsoluteFill,
   Easing,
   Img,
-  getStaticFiles,
   interpolate,
   spring,
   useCurrentFrame,
@@ -10,63 +9,16 @@ import {
 } from "remotion";
 import { CameraMotionBlur } from "@remotion/motion-blur";
 import { z } from "zod";
+import {
+  BackgroundLayer,
+  backgroundControlsSchema,
+  getImageFilesInFolder,
+  type ImageFile,
+  resolveBackgroundImageUrl,
+} from "./background";
 
-const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|avif|svg)$/i;
-const BACKGROUND_NONE = "__none__";
-const DEFAULT_BACKGROUND_FOLDER = "background";
-
-type CircleFile = {
-  url: string;
-  normalized: string;
-  sortKey: string;
-};
-
-const normalizeStaticPath = (src: string) =>
-  decodeURIComponent(src)
-    .split(/[?#]/)[0]
-    .replace(/^\/+/, "")
-    .replace(/^public\//i, "");
-
-const getImageFilesInFolder = (folder: string): CircleFile[] => {
-  const normalizedFolder = folder.replace(/^\/+|\/+$/g, "");
-  const folderLower = normalizedFolder.toLowerCase();
-
-  return getStaticFiles()
-    .map((file) => {
-      const normalized = normalizeStaticPath(file.src);
-      const sortKey = normalized.split("/").pop() ?? normalized;
-      return { url: file.src, normalized, sortKey };
-    })
-    .filter((file) => {
-      const lower = file.normalized.toLowerCase();
-      const inFolder =
-        lower.startsWith(`${folderLower}/`) ||
-        lower.startsWith(`public/${folderLower}/`) ||
-        lower.includes(`/${folderLower}/`);
-      return inFolder && IMAGE_EXT_REGEX.test(lower);
-    })
-    .sort((a, b) =>
-      a.sortKey.localeCompare(b.sortKey, undefined, { numeric: true, sensitivity: "base" }),
-    );
-};
-
-const getBackgroundImageOptions = (): [string, ...string[]] => {
-  try {
-    const options = Array.from(
-      new Set(getImageFilesInFolder(DEFAULT_BACKGROUND_FOLDER).map((file) => file.sortKey)),
-    );
-    return [BACKGROUND_NONE, ...options];
-  } catch {
-    return [BACKGROUND_NONE];
-  }
-};
-
-const backgroundImageOptions = getBackgroundImageOptions();
-
-export const circleRowPanSchema = z.object({
+export const circleRowPanSchema = backgroundControlsSchema.extend({
   folder: z.string(),
-  backgroundFolder: z.string(),
-  backgroundImage: z.enum(backgroundImageOptions),
   imageSize: z.number(),
   overlap: z.number(),
   liftPx: z.number(),
@@ -89,13 +41,13 @@ export const circleRowPanSchema = z.object({
   motionBlurShutterAngle: z.number(),
   motionBlurSamples: z.number().min(1).max(10),
   sidePadding: z.number(),
-  background: z.string(),
 });
 
 export type CircleRowPanProps = z.infer<typeof circleRowPanSchema>;
 
 type CircleRowPanLayerProps = {
-  circleFiles: CircleFile[];
+  circleFiles: ImageFile[];
+  backgroundImageUrl: string | null;
 } & Omit<
   CircleRowPanProps,
   | "folder"
@@ -104,11 +56,11 @@ type CircleRowPanLayerProps = {
   | "motionBlurEnabled"
   | "motionBlurShutterAngle"
   | "motionBlurSamples"
-  | "background"
 >;
 
 const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
   circleFiles,
+  backgroundImageUrl,
   imageSize,
   overlap,
   liftPx,
@@ -125,6 +77,8 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
   endingCameraTriggerPercent,
   endingCameraTriggerRampSeconds,
   showTriggerDebug,
+  background,
+  backgroundMovesWithCamera,
   cameraEasingIntensity,
   rowOffsetX,
   sidePadding,
@@ -182,6 +136,12 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
 
   return (
     <>
+      <BackgroundLayer
+        background={background}
+        backgroundImageUrl={backgroundImageUrl}
+        backgroundMovesWithCamera={backgroundMovesWithCamera}
+        cameraX={cameraX}
+      />
       <AbsoluteFill
         style={{
           flexDirection: "row",
@@ -194,61 +154,61 @@ const CircleRowPanLayer: React.FC<CircleRowPanLayerProps> = ({
       >
         {circleFiles.map((file, index) => {
           const circleCenterX = sidePadding + rowOffsetX + spacing * index + imageSize / 2;
-        const triggerCameraX = circleCenterX - triggerX;
-        const thresholdProgress =
-          maxPan > 0 ? Math.min(Math.max(triggerCameraX / maxPan, 0), 1) : 0;
-        const cameraProgress = maxPan > 0 ? cameraX / maxPan : followProgress;
-        const cameraAlignedFrame = (cameraProgress - thresholdProgress) * revealEndFrame;
-        const localFrame = maxPan > 0 ? cameraAlignedFrame : frame - index * staggerFrames;
+          const triggerCameraX = circleCenterX - triggerX;
+          const thresholdProgress =
+            maxPan > 0 ? Math.min(Math.max(triggerCameraX / maxPan, 0), 1) : 0;
+          const cameraProgress = maxPan > 0 ? cameraX / maxPan : followProgress;
+          const cameraAlignedFrame = (cameraProgress - thresholdProgress) * revealEndFrame;
+          const localFrame = maxPan > 0 ? cameraAlignedFrame : frame - index * staggerFrames;
 
-        const progress = spring({
-          frame: localFrame,
-          fps,
-          durationInFrames: enterDurationFrames,
-          config: {
-            damping: springDamping,
-            stiffness: springStiffness,
-            mass: springMass,
-            overshootClamping: springOvershootClamping,
-          },
-        });
+          const progress = spring({
+            frame: localFrame,
+            fps,
+            durationInFrames: enterDurationFrames,
+            config: {
+              damping: springDamping,
+              stiffness: springStiffness,
+              mass: springMass,
+              overshootClamping: springOvershootClamping,
+            },
+          });
 
-        const y = interpolate(progress, [0, 1], [liftPx, 0], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "extend",
-        });
-        const opacity = interpolate(localFrame, [0, enterDurationFrames * 0.8], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-          easing: Easing.out(Easing.cubic),
-        });
-        const scale = interpolate(progress, [0, 0.85, 1], [0.93, 1.02, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "extend",
-        });
+          const y = interpolate(progress, [0, 1], [liftPx, 0], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "extend",
+          });
+          const opacity = interpolate(localFrame, [0, enterDurationFrames * 0.8], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+            easing: Easing.out(Easing.cubic),
+          });
+          const scale = interpolate(progress, [0, 0.85, 1], [0.93, 1.02, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "extend",
+          });
 
-        return (
-          <AbsoluteFill
-            key={file.url}
-            style={{
-              width: imageSize,
-              height: imageSize,
-              top: (height - imageSize) / 2,
-              left: sidePadding + spacing * index,
-              opacity,
-              transform: `translateY(${y}px) scale(${scale})`,
-            }}
-          >
-            <Img
-              src={file.url}
+          return (
+            <AbsoluteFill
+              key={file.url}
               style={{
                 width: imageSize,
                 height: imageSize,
-                objectFit: "cover",
+                top: (height - imageSize) / 2,
+                left: sidePadding + spacing * index,
+                opacity,
+                transform: `translateY(${y}px) scale(${scale})`,
               }}
-            />
-          </AbsoluteFill>
-        );
+            >
+              <Img
+                src={file.url}
+                style={{
+                  width: imageSize,
+                  height: imageSize,
+                  objectFit: "cover",
+                }}
+              />
+            </AbsoluteFill>
+          );
         })}
       </AbsoluteFill>
       {showTriggerDebug ?
@@ -271,6 +231,7 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   folder,
   backgroundFolder,
   backgroundImage,
+  backgroundMovesWithCamera,
   imageSize,
   overlap,
   liftPx,
@@ -296,11 +257,7 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   background,
 }) => {
   const circleFiles = getImageFilesInFolder(folder);
-  const backgroundFiles = getImageFilesInFolder(backgroundFolder);
-  const selectedBackgroundFile =
-    backgroundImage === BACKGROUND_NONE ?
-      null
-    : backgroundFiles.find((file) => file.sortKey === backgroundImage) ?? null;
+  const backgroundImageUrl = resolveBackgroundImageUrl(backgroundFolder, backgroundImage);
   const normalizedFolder = folder.replace(/^\/+|\/+$/g, "");
 
   if (circleFiles.length === 0) {
@@ -325,6 +282,7 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
   const layer = (
     <CircleRowPanLayer
       circleFiles={circleFiles}
+      backgroundImageUrl={backgroundImageUrl}
       imageSize={imageSize}
       overlap={overlap}
       liftPx={liftPx}
@@ -341,6 +299,8 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
       endingCameraTriggerPercent={endingCameraTriggerPercent}
       endingCameraTriggerRampSeconds={endingCameraTriggerRampSeconds}
       showTriggerDebug={showTriggerDebug}
+      background={background}
+      backgroundMovesWithCamera={backgroundMovesWithCamera}
       cameraEasingIntensity={cameraEasingIntensity}
       rowOffsetX={rowOffsetX}
       sidePadding={sidePadding}
@@ -355,18 +315,6 @@ export const CircleRowPan: React.FC<CircleRowPanProps> = ({
         overflow: "hidden",
       }}
     >
-      {selectedBackgroundFile ?
-        <AbsoluteFill>
-          <Img
-            src={selectedBackgroundFile.url}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-          />
-        </AbsoluteFill>
-      : null}
       {motionBlurEnabled ?
         <CameraMotionBlur
           shutterAngle={Math.min(360, Math.max(0, motionBlurShutterAngle))}
